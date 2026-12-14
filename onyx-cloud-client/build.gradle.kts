@@ -6,6 +6,9 @@ plugins {
     id("dev.onyx.java-conventions")
 }
 
+// Release the chat client independently while the database engine keeps its version.
+version = "4.2.12"
+
 dependencies {
     implementation("com.google.code.gson:gson:${Config.GSON_VERSION}")
     implementation("org.msgpack:msgpack-core:0.9.12")

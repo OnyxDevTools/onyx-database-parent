@@ -28,7 +28,7 @@ import java.nio.charset.StandardCharsets
  *
  * // Full chat request
  * val completion = db.ai.chat(ChatRequest(
- *     model = "onyx-chat",
+ *     model = "tier:fast:codex",
  *     messages = listOf(ChatMessage("user", "Hello!"))
  * ))
  *
@@ -249,7 +249,7 @@ class OnyxAI internal constructor(private val client: OnyxClient) {
 
         try {
             conn.requestMethod = method
-            conn.instanceFollowRedirects = true
+            conn.instanceFollowRedirects = false
             conn.connectTimeout = 30_000
             conn.readTimeout = 120_000
             conn.doInput = true
@@ -313,12 +313,28 @@ class OnyxAI internal constructor(private val client: OnyxClient) {
  * A message in a chat conversation.
  *
  * @property role The role of the message author (e.g., "user", "assistant", "system").
- * @property content The content of the message.
+ * @property content Plain text, or an empty string when the message contains parts.
+ * @property parts Ordered user content for multimodal requests.
  */
-data class ChatMessage(
+@com.google.gson.annotations.JsonAdapter(ChatMessageAdapter::class)
+data class ChatMessage @JvmOverloads constructor(
     val role: String,
-    val content: String
-)
+    val content: String,
+    val parts: List<ChatContentPart>? = null
+) {
+    constructor(role: String, parts: List<ChatContentPart>) : this(role, "", parts)
+
+    // Retain copy and copy$default for callers compiled before parts was added.
+    @JvmName("copy")
+    internal fun copyLegacy(role: String = this.role, content: String = this.content) =
+        ChatMessage(role, content, parts.takeIf { role == "user" && content.isEmpty() })
+
+    init {
+        require(parts == null || (role == "user" && content.isEmpty() && parts.isNotEmpty())) {
+            "Use non-empty parts on a user message without separate string content"
+        }
+    }
+}
 
 /**
  * Request for a chat completion.
@@ -333,7 +349,7 @@ data class ChatMessage(
  * @property presencePenalty Presence penalty (-2 to 2).
  * @property stop Stop sequences.
  */
-data class ChatRequest(
+data class ChatRequest @JvmOverloads constructor(
     val model: String = "onyx",
     val messages: List<ChatMessage>,
     val stream: Boolean = false,
@@ -450,12 +466,19 @@ data class ModelsResponse(
  * @property created Timestamp of creation.
  * @property ownedBy Owner of the model.
  */
-data class ModelInfo(
+data class ModelInfo @JvmOverloads constructor(
     val id: String,
     val `object`: String,
     val created: Long,
-    val ownedBy: String
-)
+    @com.google.gson.annotations.SerializedName(value = "owned_by", alternate = ["ownedBy"]) val ownedBy: String,
+    val name: String? = null
+) {
+    @JvmName("copy")
+    internal fun copyLegacy(
+        id: String = this.id, `object`: String = this.`object`,
+        created: Long = this.created, ownedBy: String = this.ownedBy
+    ) = ModelInfo(id, `object`, created, ownedBy, name)
+}
 
 /**
  * Response from a script approval request.

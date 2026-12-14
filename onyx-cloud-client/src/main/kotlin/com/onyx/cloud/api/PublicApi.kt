@@ -1301,6 +1301,9 @@ typealias FetchImpl = (url: String, init: FetchInit?) -> FetchResponse
  * @param Schema A marker type representing the database schema, used for type safety.
  */
 interface IOnyxDatabase<Schema : Any> {
+    /** AI chat and model discovery using the database credentials. */
+    val ai: com.onyx.cloud.impl.OnyxAI
+        get() = throw UnsupportedOperationException("This database implementation does not provide AI chat")
 
     /**
      * Starts a new query by selecting a set of fields.
@@ -1368,6 +1371,12 @@ interface IOnyxDatabase<Schema : Any> {
         entityOrEntities: T,
         options: SaveOptions? = null,
     ): T
+
+    /**
+     * Inserts one entity or a list without overwriting existing root identifiers in their partitions.
+     * Returns HTTP 409 on duplicates. Batches are sequential, not atomic; cascade children use save.
+     */
+    fun <T> insert(table: KClass<*>, entityOrEntities: T, options: SaveOptions? = null): T
 
     /**
      * Retrieves a single entity by its primary key from a specified table.
@@ -1499,6 +1508,10 @@ fun IOnyxDatabase<*>.deleteInPartition(table: String, primaryKey: Any, partition
  * ```
  */
 inline fun <reified T : Any> IOnyxDatabase<*>.save(entity: T): T = this.save(T::class, entity)
+
+/** Inserts a new entity, inferring the table from its type. */
+inline fun <reified T : Any> IOnyxDatabase<*>.insert(entity: T): T = this.insert(T::class, entity)
+
 
 /**
  * Saves a list of entities in batches to improve performance and avoid request size limits.

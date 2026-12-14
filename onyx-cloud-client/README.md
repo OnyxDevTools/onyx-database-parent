@@ -48,11 +48,23 @@ Kotlin/JVM client SDK for **Onyx Cloud Database** — a typed, builder-pattern A
 
 ## Install
 
+Use JDK 23. If 4.2.12 is unavailable from your Maven mirror, download
+[`onyx-cloud-client-4.2.12-maven.zip`](https://github.com/OnyxDevTools/onyx-database-parent/releases/download/onyx-cloud-client-4.2.12/onyx-cloud-client-4.2.12-maven.zip)
+from the client release and unzip it in your project. In Gradle, add the extracted
+repository alongside Maven Central for the client and its dependencies.
+
+```kotlin
+repositories {
+    maven { url = uri("onyx-client-maven") }
+    mavenCentral()
+}
+```
+
 ### Gradle (Kotlin DSL)
 
 ```kotlin
 dependencies {
-    implementation("dev.onyx:onyx-cloud-client:4.2.1")
+    implementation("dev.onyx:onyx-cloud-client:4.2.12")
 }
 ```
 
@@ -60,7 +72,7 @@ dependencies {
 
 ```groovy
 dependencies {
-    implementation 'dev.onyx:onyx-cloud-client:4.2.1'
+    implementation 'dev.onyx:onyx-cloud-client:4.2.12'
 }
 ```
 
@@ -70,7 +82,7 @@ dependencies {
 <dependency>
     <groupId>dev.onyx</groupId>
     <artifactId>onyx-cloud-client</artifactId>
-    <version>4.2.1</version>
+    <version>4.2.12</version>
 </dependency>
 ```
 
@@ -233,7 +245,7 @@ println(quick)
 
 // Full request via db.ai
 val completion = db.ai.chat(ChatRequest(
-    model = "onyx-chat",
+    model = "tier:fast:codex",
     messages = listOf(ChatMessage("user", "Summarize last week's signups."))
 ))
 println(completion.choices.first().message.content)
@@ -241,7 +253,7 @@ println(completion.choices.first().message.content)
 // Override shorthand defaults
 val custom = db.chat(
     prompt = "List three colors.",
-    model = "onyx-chat",
+    model = "tier:fast:codex",
     role = "user",
     temperature = 0.2
 )
@@ -251,12 +263,32 @@ val models = db.ai.getModels()
 println(models.data.map { it.id })
 ```
 
+### Image chat
+
+See the runnable [Kotlin](examples/Vision.kt) and [Java](examples/Vision.java) examples. Omit the argument for a public photo or supply a local JPEG path to send Base64. These message parts also work with `db.ai.chatStream`.
+
+```kotlin
+import com.onyx.cloud.api.onyx
+import com.onyx.cloud.impl.ChatContentPart
+import com.onyx.cloud.impl.ChatMessage
+import com.onyx.cloud.impl.ChatRequest
+
+val url = "https://raw.githubusercontent.com/pytorch/hub/master/images/dog.jpg"
+// For local bytes use "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(bytes).
+val message = ChatMessage("user", listOf(
+    ChatContentPart.Text("Describe this photo."),
+    ChatContentPart.ImageUrl(url, "auto")
+))
+val reply = onyx.init<Any>().ai.chat(ChatRequest("tier:fast:codex", listOf(message)))
+println(reply.choices.first().message.content)
+```
+
 ### Streaming chat
 
 ```kotlin
 db.ai.chatStream(
     ChatRequest(
-        model = "onyx-chat",
+        model = "tier:fast:codex",
         messages = listOf(ChatMessage("user", "Draft an onboarding email."))
     )
 ) { chunk ->
@@ -849,3 +881,16 @@ MIT © Onyx Dev Tools. See [LICENSE](../LICENSE).
 ---
 
 > **Keywords:** Onyx Database Kotlin SDK, Onyx Cloud Database, Onyx NoSQL Graph Database client, Kotlin query builder, JVM database client, streaming, real-time data, cascade operations, AI chat, schema management
+
+## Insert without overwriting
+
+`insert` uses `POST /data/{databaseId}/{table}` (Onyx 4.2.9) and returns the new entity on `201 Created`. An identifier already present in the same partition returns HTTP `409` with the database exception message; the existing row is preserved. `save` continues to insert or update. Writes are not retried automatically.
+
+```kotlin
+import com.onyx.cloud.api.insert
+
+val inserted = db.insert(Account(id = "acct_new", name = "Primary", balance = 0.0))
+// Explicit table: db.insert(Account::class, account)
+```
+
+Arrays, where supported by the client, run sequentially and can partially complete before an error. Cascade children use save semantics. Inspect uncertain outcomes before retrying; never fall back to save to bypass a conflict.
